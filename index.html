@@ -614,4 +614,81 @@
   }
 </script>
 </body>
+  <!-- ▼ ここから：管理者用QRコード一覧機能 ▼ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  #qr-admin-open-btn {
+    position: fixed; bottom: 16px; right: 16px; z-index: 9998;
+    background: #1e293b; color: #fff; border: none; border-radius: 8px;
+    padding: 10px 14px; font-size: 13px; font-weight: bold; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  #qr-admin-modal {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: #f8fafc; overflow-y: auto; padding: 20px;
+  }
+  .qr-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 16px; max-width: 900px; margin: 20px auto;
+  }
+  .qr-card {
+    background: #fff; border: 2px solid #cbd5e1; border-radius: 8px;
+    padding: 12px; text-align: center; break-inside: avoid;
+  }
+  .qr-card img, .qr-card canvas { margin: 0 auto; display: block; }
+  .qr-label { font-size: 20px; font-weight: bold; margin-top: 8px; color: #0f172a; }
+  @media print {
+    body > *:not(#qr-admin-modal) { display: none !important; }
+    #qr-admin-modal { position: static; padding: 0; background: #fff; }
+    .no-print { display: none !important; }
+  }
+</style>
+
+<button id="qr-admin-open-btn" onclick="openQrAdmin()">QRコード一覧（管理者）</button>
+
+<div id="qr-admin-modal">
+  <div class="no-print" style="max-width:900px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+    <h2 style="margin:0; font-size:18px;">駐輪枠 QRコード一覧（A01〜A20）</h2>
+    <div>
+      <button onclick="window.print()" style="background:#2563eb; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:bold; cursor:pointer; margin-right:8px;">印刷 / PDF保存</button>
+      <button onclick="document.getElementById('qr-admin-modal').style.display='none'" style="background:#64748b; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer;">閉じる</button>
+    </div>
+  </div>
+  <div id="qr-list-container" class="qr-grid"></div>
+</div>
+
+<script>
+function openQrAdmin() {
+  const pass = prompt("管理者パスワードを入力してください（初期値: 1234）");
+  if (pass !== "1234") {
+    if (pass !== null) alert("パスワードが違います");
+    return;
+  }
+  const modal = document.getElementById("qr-admin-modal");
+  const container = document.getElementById("qr-list-container");
+  container.innerHTML = "";
+  const baseUrl = window.location.origin + window.location.pathname;
+
+  for (let i = 1; i <= 20; i++) {
+    const num = "A" + String(i).padStart(2, "0");
+    const targetUrl = baseUrl + "?lock=" + num;
+
+    const card = document.createElement("div");
+    card.className = "qr-card";
+
+    const qrBox = document.createElement("div");
+    new QRCode(qrBox, { text: targetUrl, width: 128, height: 128 });
+
+    const label = document.createElement("div");
+    label.className = "qr-label";
+    label.textContent = num;
+
+    card.appendChild(qrBox);
+    card.appendChild(label);
+    container.appendChild(card);
+  }
+  modal.style.display = "block";
+}
+</script>
+<!-- ▲ ここまで ▲ -->
 </html>
