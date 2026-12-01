@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>駐輪場ロック</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 1.25rem; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .btn {
+      display: inline-block;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: opacity 0.2s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-sm { padding: 6px 10px; font-size: 0.85rem; }
+    .btn-block { width: 100%; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .slot {
+      padding: 14px 6px;
+      border-radius: 10px;
+      text-align: center;
+      font-weight: bold;
+      cursor: pointer;
+      border: 2px solid transparent;
+    }
+    .slot.free { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .slot.locked { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .slot span { display: block; font-size: 0.75rem; font-weight: normal; margin-top: 2px; }
+
+    .msg {
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 0.95rem;
+    }
+    .msg.info { background: #dbeafe; color: #1e40af; }
+    .msg.ok { background: #dcfce7; color: #166534; }
+    .msg.err { background: #fee2e2; color: #991b1b; }
+
+    .code-box {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: 0.25em;
+      text-align: center;
+      padding: 16px;
+      background: #f8fafc;
+      border: 2px dashed var(--primary);
+      border-radius: 10px;
+      margin: 12px 0;
+    }
+    input[type="text"], input[type="password"], input[type="tel"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-bottom: 10px;
+    }
+    .hidden { display: none !important; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .admin-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 8px;
+    }
+    .admin-item:last-child { border-bottom: none; }
+    .log-list {
+      max-height: 240px;
+      overflow-y: auto;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .log-list div { padding: 4px 0; border-bottom: 1px solid #f1f5f9; }
+    .loading { text-align: center; color: var(--muted); padding: 20px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>駐輪場ロック</h1>
+    <div class="row">
+      <button id="btnRefresh" class="btn btn-outline btn-sm">更新</button>
+      <button id="btnAdminToggle" class="btn btn-outline btn-sm">管理者</button>
+    </div>
+  </header>
+
+  <div id="globalMsg" class="msg hidden"></div>
+
+  <!-- 利用者メイン画面 -->
+  <div id="userView">
+    <!-- QRコード / 個別ロック操作パネル -->
+    <div id="lockPanel" class="card hidden">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <h2 id="panelTitle" style="font-size: 1.15rem;">ロック A01</h2>
+        <button id="btnClosePanel" class="btn btn-outline btn-sm">閉じる</button>
+      </div>
+      <div id="panelBody"></div>
+    </div>
+
+    <!-- 全ロック一覧 -->
+    <div class="card">
+      <p style="font-size: 0.9rem; color: var(--muted); margin-bottom: 12px;">
+        QRコードを読み取るか、下の番号をタップしてください。
+      </p>
+      <div id="slotGrid" class="grid">
+        <div class="loading" style="grid-column: 1 / -1;">読み込み中...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理者画面 -->
+  <div id="adminView" class="hidden">
+    <!-- ログインフォーム -->
+    <div id="adminLoginCard" class="card">
+      <h2 style="font-size: 1.1rem; margin-bottom: 12px;">管理者ログイン</h2>
+      <input type="password" id="adminPwInput" placeholder="管理者パスワード">
+      <button id="btnAdminLogin" class="btn btn-primary btn-block">ログイン</button>
+    </div>
+
+    <!-- 管理ダッシュボード -->
+    <div id="adminDash" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+          <h2 style="font-size: 1.1rem;">ロック管理</h2>
+          <div class="row">
+            <button id="btnAdminForceAll" class="btn btn-danger btn-sm">全解除</button>
+            <button id="btnAdminLogout" class="btn btn-outline btn-sm">ログアウト</button>
+          </div>
+        </div>
+        <div id="adminList"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size: 1.1rem; margin-bottom: 10px;">管理者パスワード変更</h2>
+        <input type="password" id="oldAdminPw" placeholder="現在のパスワード">
+        <input type="password" id="newAdminPw" placeholder="新しいパスワード (4〜64文字)">
+        <button id="btnChangeAdminPw" class="btn btn-primary btn-block">パスワードを変更</button>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size: 1.1rem; margin-bottom: 10px;">操作ログ (最新50件)</h2>
+        <div id="adminLogs" class="log-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ★ここをGASのウェブアプリURLに書き換えてください
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbxnaP3ymLPLUQZhBgTBtNQnV3VPUb5UAHBX9CAeYHsvBq8DeXmE0dxzWlwkoGbCDenMPw/exec';
+
+    // 端末固有のトークン(32文字の16進数)を取得または生成
+    function getDeviceToken() {
+      let t = localStorage.getItem('bike_lock_token');
+      if (!t || !/^[0-9a-f]{32}$/.test(t)) {
+        const arr = new Uint8Array(16);
+        crypto.getRandomValues(arr);
+        t = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('bike_lock_token', t);
+      }
+      return t;
+    }
+
+    // GAS API呼び出し共通関数
+    async function callApi(action, payload = {}) {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, ...payload })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || '通信エラーが発生しました');
+      return json.data;
+    }
+
+    // HTMLエスケープ
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // メッセージ表示
+    function showMsg(text, type = 'info') {
+      const el = document.getElementById('globalMsg');
+      if (!text) { el.classList.add('hidden'); return; }
+      el.textContent = text;
+      el.className = 'msg ' + type;
+      el.classList.remove('hidden');
+    }
+
+    let statusMap = {};
+    let adminToken = sessionStorage.getItem('admin_token') || '';
+    const deviceToken = getDeviceToken();
+
+    // URLパラメータ (?lock=A05) の取得
+    const params = new URLSearchParams(location.search);
+    const startLock = (params.get('lock') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    // 状態一覧の読み込み
+    async function loadStatus() {
+      try {
+        statusMap = await callApi('getStatus');
+        renderGrid();
+      } catch (err) {
+        showMsg(err.message, 'err');
+      }
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('slotGrid');
+      grid.innerHTML = Object.keys(statusMap).map(id => {
+        const locked = statusMap[id];
+        return `
+          <div class="slot ${locked ? 'locked' : 'free'}" onclick="openLockPanel('${id}', false)">
+            ${id}
+            <span>${locked ? '使用中' : '空き'}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 個別ロック操作パネルを開く (isQr=trueならQR自動処理を試みる)
+    async function openLockPanel(id, isQr = false) {
+      showMsg('');
+      const panel = document.getElementById('lockPanel');
+      const title = document.getElementById('panelTitle');
+      const body = document.getElementById('panelBody');
+      title.textContent = `ロック ${id}`;
+      panel.classList.remove('hidden');
+      body.innerHTML = '<div class="loading">確認中...</div>';
+
+      const locked = statusMap[id];
+
+      // すでに使用中の場合：まず同じ端末のトークンで自動解錠を試す
+      if (locked) {
+        try {
+          const res = await callApi('unlockToken', { id, token: deviceToken });
+          if (res.code === 'ok') {
+            body.innerHTML = `<div class="msg ok">${id} を解錠しました！</div>`;
+            await loadStatus();
+            return;
+          }
+          if (res.code === 'free') {
+            body.innerHTML = `<div class="msg info">${id} はすでに空いています。</div>`;
+            await loadStatus();
+            return;
+          }
+        } catch (err) {
+          body.innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+          return;
+        }
+
+        // 別の端末だった場合は4桁の解除コード入力画面を出す
+        body.innerHTML = `
+          <p style="margin-bottom: 10px; font-size: 0.9rem;">
+            このロックは使用中です。別の端末でロックした場合は、4桁の解除コードを入力してください。
+          </p>
+          <input type="tel" id="unlockPwInput" maxlength="4" placeholder="4桁の解除コード">
+          <button class="btn btn-primary btn-block" onclick="doUnlockByCode('${id}')">解錠する</button>
+        `;
+        return;
+      }
+
+      // 空きの場合
+      if (isQr) {
+        // QRコード読み取り時はそのまま自動ロック
+        await doLock(id);
+      } else {
+        body.innerHTML = `
+          <p style="margin-bottom: 12px; font-size: 0.9rem;">
+            ${id} は空いています。ロックしますか？<br>
+            同じスマホで再度QRコードを読み取ると自動で解錠できます。
+          </p>
+          <button class="btn btn-success btn-block" onclick="doLock('${id}')">${id} をロックする</button>
+        `;
+      }
+    }
+
+    async function doLock(id) {
+      const body = document.getElementById('panelBody');
+      body.innerHTML = '<div class="loading">ロック処理中...</div>';
+      try {
+        const res = await callApi('lockBike', { id, token: deviceToken });
+        if (res.code === 'ok') {
+          body.innerHTML = `
+            <div class="msg ok">${id} をロックしました！</div>
+            <p style="font-size: 0.9rem;">
+              次回も同じスマホでQRを読み取れば自動解錠されます。<br>
+              別の端末で解錠するための予備コード（メモ推奨）：
+            </p>
+            <div class="code-box">${esc(res.backup)}</div>
+          `;
+        } else if (res.code === 'already') {
+          body.innerHTML = `<div class="msg err">すでに他の人がロックしています。</div>`;
+        }
+        await loadStatus();
+      } catch (err) {
+        body.innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    }
+
+    async function doUnlockByCode(id) {
+      const pw = document.getElementById('unlockPwInput').value.trim();
+      if (!/^[0-9]{4}$/.test(pw)) {
+        showMsg('4桁の数字を入力してください', 'err');
+        return;
+      }
+      showMsg('');
+      try {
+        const res = await callApi('unlockBike', { id, pw });
+        if (res.code === 'ok') {
+          document.getElementById('panelBody').innerHTML = `<div class="msg ok">${id} を解錠しました！</div>`;
+          await loadStatus();
+        } else if (res.code === 'free') {
+          document.getElementById('panelBody').innerHTML = `<div class="msg info">${id} はすでに空いています。</div>`;
+          await loadStatus();
+        } else if (res.code === 'wait') {
+          showMsg(`失敗回数が上限に達しました。あと ${res.sec} 秒お待ちください。`, 'err');
+        } else {
+          showMsg(`解除コードが違います（失敗 ${res.fails} 回目）`, 'err');
+        }
+      } catch (err) {
+        showMsg(err.message, 'err');
+      }
+    }
+
+    // ================= 管理者モード =================
+    function toggleAdminView() {
+      const userView = document.getElementById('userView');
+      const adminView = document.getElementById('adminView');
+      const btn = document.getElementById('btnAdminToggle');
+      showMsg('');
+      if (adminView.classList.contains('hidden')) {
+        userView.classList.add('hidden');
+        adminView.classList.remove('hidden');
+        btn.textContent = '戻る';
+        if (adminToken) {
+          loadAdminOverview();
+        } else {
+          document.getElementById('adminLoginCard').classList.remove('hidden');
+          document.getElementById('adminDash').classList.add('hidden');
+        }
+      } else {
+        adminView.classList.add('hidden');
+        userView.classList.remove('hidden');
+        btn.textContent = '管理者';
+        loadStatus();
+      }
+    }
+
+    async function doAdminLogin() {
+      const pw = document.getElementById('adminPwInput').value;
+      showMsg('');
+      try {
+        const res = await callApi('adminLogin', { pw });
+        if (res.code === 'ok') {
+          adminToken = res.token;
+          sessionStorage.setItem('admin_token', adminToken);
+          document.getElementById('adminPwInput').value = '';
+          loadAdminOverview();
+        } else if (res.code === 'wait') {
+          showMsg(`ログイン制限中です。あと ${res.sec} 秒お待ちください。`, 'err');
+        } else {
+          showMsg(`パスワードが違います（失敗 ${res.fails} 回目）`, 'err');
+        }
+      } catch (err) {
+        showMsg(err.message, 'err');
+      }
+    }
+
+    async function loadAdminOverview() {
+      document.getElementById('adminLoginCard').classList.add('hidden');
+      document.getElementById('adminDash').classList.remove('hidden');
+      const list = document.getElementById('adminList');
+      list.innerHTML = '<div class="loading">読み込み中...</div>';
+      try {
+        const data = await callApi('adminOverview', { token: adminToken });
+        list.innerHTML = data.items.map(it => {
+          const timeStr = it.at ? new Date(it.at).toLocaleString('ja-JP') : '-';
+          return `
+            <div class="admin-item">
+              <div>
+                <strong>${it.id}</strong>
+                <span style="font-size:0.85rem; margin-left:6px; color:${it.locked ? '#dc2626' : '#16a34a'}">
+                  ${it.locked ? '使用中' : '空き'}
+                </span>
+                ${it.locked ? `<div style="font-size:0.75rem; color:var(--muted);">開始: ${timeStr}</div>` : ''}
+              </div>
+              ${it.locked ? `
+                <div class="row">
+                  <button class="btn btn-outline btn-sm" onclick="adminResetCode('${it.id}')">コード再設定</button>
+                  <button class="btn btn-danger btn-sm" onclick="adminUnlockOne('${it.id}')">強制解除</button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        const logs = document.getElementById('adminLogs');
+        logs.innerHTML = data.log.length
+          ? data.log.map(l => `<div>[${new Date(l.t).toLocaleString('ja-JP')}] ${esc(l.m)}</div>`).join('')
+          : '<div>ログはありません</div>';
+      } catch (err) {
+        adminToken = '';
+        sessionStorage.removeItem('admin_token');
+        document.getElementById('adminLoginCard').classList.remove('hidden');
+        document.getElementById('adminDash').classList.add('hidden');
+        showMsg(err.message, 'err');
+      }
+    }
+
+    async function adminUnlockOne(id) {
+      if (!confirm(`${id} を強制解除しますか？`)) return;
+      try {
+        await callApi('adminForceUnlock', { token: adminToken, id });
+        showMsg(`${id} を強制解除しました`, 'ok');
+        loadAdminOverview();
+      } catch (err) { showMsg(err.message, 'err'); }
+    }
+
+    async function adminResetCode(id) {
+      const newPw = prompt(`${id} の新しい解除コード（数字4桁）を入力してください`);
+      if (newPw === null) return;
+      try {
+        const res = await callApi('adminResetPassword', { token: adminToken, id, newPw });
+        if (res.code === 'ok') showMsg(`${id} の解除コードを ${newPw} に変更しました`, 'ok');
+        else showMsg(`${id} はすでに空いています`, 'info');
+        loadAdminOverview();
+      } catch (err) { showMsg(err.message, 'err'); }
+    }
+
+    // イベント登録
+    document.getElementById('btnRefresh').onclick = () => {
+      if (document.getElementById('adminView').classList.contains('hidden')) loadStatus();
+      else if (adminToken) loadAdminOverview();
+    };
+    document.getElementById('btnAdminToggle').onclick = toggleAdminView;
+    document.getElementById('btnClosePanel').onclick = () => document.getElementById('lockPanel').classList.add('hidden');
+    document.getElementById('btnAdminLogin').onclick = doAdminLogin;
+    document.getElementById('btnAdminLogout').onclick = async () => {
+      try { await callApi('adminLogout', { token: adminToken }); } catch (_) {}
+      adminToken = '';
+      sessionStorage.removeItem('admin_token');
+      document.getElementById('adminLoginCard').classList.remove('hidden');
+      document.getElementById('adminDash').classList.add('hidden');
+      showMsg('ログアウトしました', 'info');
+    };
+    document.getElementById('btnAdminForceAll').onclick = async () => {
+      if (!confirm('すべてのロックを強制解除しますか？')) return;
+      try {
+        await callApi('adminForceUnlockAll', { token: adminToken });
+        showMsg('すべてのロックを強制解除しました', 'ok');
+        loadAdminOverview();
+      } catch (err) { showMsg(err.message, 'err'); }
+    };
+    document.getElementById('btnChangeAdminPw').onclick = async () => {
+      const oldPw = document.getElementById('oldAdminPw').value;
+      const newPw = document.getElementById('newAdminPw').value;
+      try {
+        const res = await callApi('adminChangePassword', { token: adminToken, oldPw, newPw });
+        if (res.code === 'ok') {
+          showMsg('管理者パスワードを変更しました', 'ok');
+          document.getElementById('oldAdminPw').value = '';
+          document.getElementById('newAdminPw').value = '';
+        } else {
+          showMsg('現在のパスワードが違います', 'err');
+        }
+      } catch (err) { showMsg(err.message, 'err'); }
+    };
+
+    // 初期起動
+    (async () => {
+      await loadStatus();
+      if (startLock && startLock in statusMap) {
+        openLockPanel(startLock, true);
+      }
+    })();
+  </script>
+</body>
+</html>
