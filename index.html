@@ -94,9 +94,8 @@
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-danger { background: var(--danger); color: #fff; }
-    .btn-secondary { background: #e2e8f0; color: var(--text); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    input[type="text"], input[type="tel"], input[type="password"] {
+    input[type="tel"] {
       width: 100%;
       padding: 12px;
       font-size: 20px;
@@ -106,7 +105,7 @@
       border-radius: 8px;
       margin-top: 8px;
     }
-    .pin-box {
+    .info-box {
       background: #fef9c3;
       border: 2px dashed #eab308;
       border-radius: 10px;
@@ -114,12 +113,24 @@
       text-align: center;
       margin-top: 12px;
     }
+    .success-banner {
+      background: #dcfce7;
+      border: 2px solid #16a34a;
+      color: #14532d;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      font-weight: bold;
+      font-size: 17px;
+      margin-bottom: 16px;
+      display: none;
+    }
     .pin-number {
-      font-size: 36px;
+      font-size: 28px;
       font-weight: 900;
-      letter-spacing: 8px;
+      letter-spacing: 6px;
       color: #854d0e;
-      margin: 6px 0;
+      margin: 4px 0;
     }
     .grid {
       display: grid;
@@ -136,9 +147,7 @@
       padding: 14px 8px;
       text-align: center;
       cursor: pointer;
-      transition: transform 0.1s;
     }
-    .slot-item:active { transform: scale(0.97); }
     .slot-item.free { border-color: #86efac; }
     .slot-item.used { border-color: #fca5a5; background: #fef2f2; }
     .slot-item .num { font-size: 20px; font-weight: bold; margin-bottom: 4px; }
@@ -257,6 +266,7 @@
 
 <div class="container">
   <div id="errorBox" class="error-box"></div>
+  <div id="autoUnlockBanner" class="success-banner"></div>
 
   <!-- 選択中の枠の操作パネル -->
   <div id="controlPanel" class="card target-banner" style="display:none;">
@@ -273,26 +283,31 @@
       <button id="doLockBtn" class="btn btn-primary" onclick="lockSlot()">🔒 ロックする</button>
     </div>
 
-    <!-- ロック完了直後のPIN表示 -->
-    <div id="pinDisplayArea" class="pin-box" style="display:none;">
-      <div style="font-weight:bold; color:#854d0e;">✅ ロック完了！解錠コード</div>
+    <!-- ロック完了直後の案内 -->
+    <div id="pinDisplayArea" class="info-box" style="display:none;">
+      <div style="font-weight:bold; color:#854d0e;">✅ ロック完了！</div>
+      <div style="font-size:13px; color:#713f12; margin-top:4px;">
+        次回、<strong>同じスマホでこのQRコードを読み込むと自動で解錠</strong>されます。
+      </div>
+      <div style="font-size:11px; color:#854d0e; margin-top:8px;">予備の4桁解除コード:</div>
       <div id="issuedPin" class="pin-number">----</div>
-      <div style="font-size:12px; color:#713f12;">解錠時に必要です。スクリーンショット等で控えてください。</div>
     </div>
 
-    <!-- 使用中の場合 -->
+    <!-- 使用中の場合（別端末や自動解除されなかった場合の手動解除） -->
     <div id="unlockActionArea" style="display:none; margin-top:14px;">
-      <label style="font-size:14px; font-weight:bold;">4桁の解錠コードを入力：</label>
+      <p style="font-size:13px; color:#475569; margin:0 0 8px;">
+        ロックしたスマホでQRコードを読み込むと自動解除されます。別端末から解除する場合は4桁の予備コードを入力してください。
+      </p>
       <input type="tel" id="pinInput" maxlength="4" placeholder="0000">
-      <button id="doUnlockBtn" class="btn btn-danger" onclick="unlockSlot()">🔓 解錠する</button>
+      <button id="doUnlockBtn" class="btn btn-danger" onclick="unlockSlot()">🔓 手動で解錠する</button>
     </div>
   </div>
 
   <!-- 枠一覧 -->
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h2 style="margin:0; font-size:16px;">駐輪枠一覧（タップして操作）</h2>
-      <button onclick="fetchStatus()" style="background:#e2e8f0; border:none; padding:6px 10px; border-radius:6px; font-size:12px; cursor:pointer;">🔄 更新</button>
+      <h2 style="margin:0; font-size:16px;">駐輪枠一覧</h2>
+      <button onclick="fetchStatus(false)" style="background:#e2e8f0; border:none; padding:6px 10px; border-radius:6px; font-size:12px; cursor:pointer;">🔄 更新</button>
     </div>
     <div id="slotGrid" class="grid">
       <div style="grid-column:1/-1; text-align:center; padding:20px; color:var(--muted);">読み込み中...</div>
@@ -316,7 +331,6 @@
   </div>
 
   <div class="admin-body">
-    <!-- タブ1：QRコード一覧 -->
     <div id="adminQrSection">
       <p class="no-print" style="font-size:13px; color:#475569; margin-top:0;">
         現在のURL（<span id="baseUrlPreview"></span>）を元に自動生成しています。上の「QR印刷 / PDF保存」ボタンからそのまま印刷できます。
@@ -324,7 +338,6 @@
       <div id="qrListContainer" class="qr-grid"></div>
     </div>
 
-    <!-- タブ2：強制解錠一覧 -->
     <div id="adminStatusSection" style="display:none;">
       <div id="adminSlotList"></div>
     </div>
@@ -332,23 +345,25 @@
 </div>
 
 <script>
-  // ▼▼▼ ここにあなたの Cloudflare Workers のURLを貼り付けてください ▼▼▼
-  const GAS_URL = "https://silent-wildflower-b0f8.kido-y-32fp.workers.dev/";
-  // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+  // ▼▼▼ あなたの Cloudflare Workers のURL ▼▼▼
+  const GAS_URL = "https://silent-wildflower-b0f8.kido-y-32fp.workers.dev";
+  // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
   const ADMIN_PASS = "1234";
   const TOTAL_SLOTS = 20;
   let slotsData = [];
   let selectedSlotId = null;
 
-  // 初期化
+  // 初回読み込み（QRコード経由かどうかを判定）
   window.addEventListener("DOMContentLoaded", () => {
     const params = new URLSearchParams(window.location.search);
     const lockParam = params.get("lock");
     if (lockParam) {
       selectedSlotId = lockParam.toUpperCase();
+      fetchStatus(true); // QR読み込み時は自動解錠チェックを有効にする
+    } else {
+      fetchStatus(false);
     }
-    fetchStatus();
   });
 
   function showError(msg) {
@@ -362,30 +377,33 @@
   }
 
   // 状態取得
-  async function fetchStatus() {
+  async function fetchStatus(isQrEntry = false) {
     showError("");
     try {
       const res = await fetch(GAS_URL + "?action=status");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
 
-      // Workersの返却形式に合わせて柔軟に配列化
       if (Array.isArray(data)) {
         slotsData = data;
       } else if (data.slots) {
         slotsData = data.slots;
-      } else if (data.bikes) {
-        slotsData = data.bikes;
       } else {
-        // オブジェクト形式 { A01: {...}, ... } の場合
         slotsData = [];
         for (let i = 1; i <= TOTAL_SLOTS; i++) {
           const id = "A" + String(i).padStart(2, "0");
           const item = data[id] || {};
-          slotsData.push({
-            id: id,
-            locked: Boolean(item.locked || item.status === "locked" || item.inUse)
-          });
+          slotsData.push({ id, locked: Boolean(item.locked) });
+        }
+      }
+
+      // ★ 2回目のQRコード読み込み時の自動解錠判定 ★
+      if (isQrEntry && selectedSlotId) {
+        const target = slotsData.find(s => s.id === selectedSlotId);
+        const savedPin = localStorage.getItem("bike_pin_" + selectedSlotId);
+        if (target && target.locked && savedPin) {
+          await autoUnlockSlot(selectedSlotId, savedPin);
+          return;
         }
       }
 
@@ -397,13 +415,46 @@
     }
   }
 
+  // 自動解錠処理
+  async function autoUnlockSlot(slotId, savedPin) {
+    const banner = document.getElementById("autoUnlockBanner");
+    banner.style.display = "block";
+    banner.textContent = "⏳ " + slotId + " を自動解錠しています...";
+
+    try {
+      const res = await fetch(GAS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unlock", id: slotId, slot: slotId, pin: savedPin, code: savedPin })
+      });
+      const result = await res.json();
+
+      if (result.error || result.success === false) {
+        // すでに管理者解除済みなどでPINが無効になっていた場合
+        localStorage.removeItem("bike_pin_" + slotId);
+        banner.style.display = "none";
+        await fetchStatus(false);
+        return;
+      }
+
+      localStorage.removeItem("bike_pin_" + slotId);
+      banner.textContent = "🔓 " + slotId + " を自動解錠しました！ご利用ありがとうございました。";
+      // URLの ?lock= を消してリロード時の誤作動を防ぐ
+      window.history.replaceState({}, "", window.location.pathname);
+      await fetchStatus(false);
+    } catch (err) {
+      banner.style.display = "none";
+      showError("自動解錠に失敗しました: " + err.message);
+    }
+  }
+
   // 一覧描画
   function renderGrid() {
     const grid = document.getElementById("slotGrid");
     grid.innerHTML = "";
     slotsData.forEach(slot => {
-      const id = slot.id || slot.slot;
-      const isLocked = Boolean(slot.locked || slot.status === "locked" || slot.inUse);
+      const id = slot.id;
+      const isLocked = Boolean(slot.locked);
       const div = document.createElement("div");
       div.className = "slot-item " + (isLocked ? "used" : "free");
       div.innerHTML = `
@@ -413,6 +464,7 @@
       div.onclick = () => {
         selectedSlotId = id;
         document.getElementById("pinDisplayArea").style.display = "none";
+        document.getElementById("autoUnlockBanner").style.display = "none";
         renderControlPanel();
         window.scrollTo({ top: 0, behavior: "smooth" });
       };
@@ -423,10 +475,10 @@
   // 操作パネル描画
   function renderControlPanel() {
     const panel = document.getElementById("controlPanel");
-    const slot = slotsData.find(s => (s.id || s.slot) === selectedSlotId);
+    const slot = slotsData.find(s => s.id === selectedSlotId);
     if (!slot) return;
 
-    const isLocked = Boolean(slot.locked || slot.status === "locked" || slot.inUse);
+    const isLocked = Boolean(slot.locked);
     panel.style.display = "block";
     document.getElementById("targetSlotName").textContent = selectedSlotId;
     document.getElementById("targetStatusBadge").innerHTML = isLocked
@@ -436,13 +488,8 @@
     document.getElementById("lockActionArea").style.display = isLocked ? "none" : "block";
     document.getElementById("unlockActionArea").style.display = isLocked ? "block" : "none";
 
-    // この端末でロックしたPINが保存されていれば自動入力
     const savedPin = localStorage.getItem("bike_pin_" + selectedSlotId);
-    if (isLocked && savedPin) {
-      document.getElementById("pinInput").value = savedPin;
-    } else {
-      document.getElementById("pinInput").value = "";
-    }
+    document.getElementById("pinInput").value = (isLocked && savedPin) ? savedPin : "";
   }
 
   function clearSelection() {
@@ -466,11 +513,12 @@
       const result = await res.json();
       if (result.error) throw new Error(result.error);
 
-      const pin = result.pin || result.code || result.password || "----";
+      const pin = result.pin || result.code || "----";
       localStorage.setItem("bike_pin_" + selectedSlotId, pin);
       document.getElementById("issuedPin").textContent = pin;
       document.getElementById("pinDisplayArea").style.display = "block";
-      await fetchStatus();
+      document.getElementById("autoUnlockBanner").style.display = "none";
+      await fetchStatus(false);
     } catch (err) {
       alert("ロックに失敗しました: " + err.message);
     } finally {
@@ -479,7 +527,7 @@
     }
   }
 
-  // 解錠実行
+  // 手動解錠実行
   async function unlockSlot() {
     if (!selectedSlotId) return;
     const pin = document.getElementById("pinInput").value.trim();
@@ -503,12 +551,12 @@
       localStorage.removeItem("bike_pin_" + selectedSlotId);
       document.getElementById("pinDisplayArea").style.display = "none";
       alert(selectedSlotId + " を解錠しました！");
-      await fetchStatus();
+      await fetchStatus(false);
     } catch (err) {
       alert("解錠できませんでした: " + err.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "🔓 解錠する";
+      btn.textContent = "🔓 手動で解錠する";
     }
   }
 
@@ -563,7 +611,7 @@
 
       const sub = document.createElement("div");
       sub.className = "qr-sub";
-      sub.textContent = "スマホで読み取ってロック";
+      sub.textContent = "スマホで読み取ってロック/自動解錠";
 
       card.appendChild(qrBox);
       card.appendChild(label);
@@ -578,8 +626,8 @@
     if (!list) return;
     list.innerHTML = "";
     slotsData.forEach(slot => {
-      const id = slot.id || slot.slot;
-      const isLocked = Boolean(slot.locked || slot.status === "locked" || slot.inUse);
+      const id = slot.id;
+      const isLocked = Boolean(slot.locked);
       const row = document.createElement("div");
       row.className = "admin-list-row";
       row.innerHTML = `
@@ -607,88 +655,11 @@
       const result = await res.json();
       if (result.error) throw new Error(result.error);
       alert(id + " を空き状態に戻しました");
-      await fetchStatus();
+      await fetchStatus(false);
     } catch (err) {
       alert("強制解錠に失敗しました: " + err.message);
     }
   }
 </script>
 </body>
-  <!-- ▼ ここから：管理者用QRコード一覧機能 ▼ -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<style>
-  #qr-admin-open-btn {
-    position: fixed; bottom: 16px; right: 16px; z-index: 9998;
-    background: #1e293b; color: #fff; border: none; border-radius: 8px;
-    padding: 10px 14px; font-size: 13px; font-weight: bold; cursor: pointer;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-  }
-  #qr-admin-modal {
-    display: none; position: fixed; inset: 0; z-index: 9999;
-    background: #f8fafc; overflow-y: auto; padding: 20px;
-  }
-  .qr-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 16px; max-width: 900px; margin: 20px auto;
-  }
-  .qr-card {
-    background: #fff; border: 2px solid #cbd5e1; border-radius: 8px;
-    padding: 12px; text-align: center; break-inside: avoid;
-  }
-  .qr-card img, .qr-card canvas { margin: 0 auto; display: block; }
-  .qr-label { font-size: 20px; font-weight: bold; margin-top: 8px; color: #0f172a; }
-  @media print {
-    body > *:not(#qr-admin-modal) { display: none !important; }
-    #qr-admin-modal { position: static; padding: 0; background: #fff; }
-    .no-print { display: none !important; }
-  }
-</style>
-
-<button id="qr-admin-open-btn" onclick="openQrAdmin()">QRコード一覧（管理者）</button>
-
-<div id="qr-admin-modal">
-  <div class="no-print" style="max-width:900px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-    <h2 style="margin:0; font-size:18px;">駐輪枠 QRコード一覧（A01〜A20）</h2>
-    <div>
-      <button onclick="window.print()" style="background:#2563eb; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:bold; cursor:pointer; margin-right:8px;">印刷 / PDF保存</button>
-      <button onclick="document.getElementById('qr-admin-modal').style.display='none'" style="background:#64748b; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer;">閉じる</button>
-    </div>
-  </div>
-  <div id="qr-list-container" class="qr-grid"></div>
-</div>
-
-<script>
-function openQrAdmin() {
-  const pass = prompt("管理者パスワードを入力してください（初期値: 1234）");
-  if (pass !== "1234") {
-    if (pass !== null) alert("パスワードが違います");
-    return;
-  }
-  const modal = document.getElementById("qr-admin-modal");
-  const container = document.getElementById("qr-list-container");
-  container.innerHTML = "";
-  const baseUrl = window.location.origin + window.location.pathname;
-
-  for (let i = 1; i <= 20; i++) {
-    const num = "A" + String(i).padStart(2, "0");
-    const targetUrl = baseUrl + "?lock=" + num;
-
-    const card = document.createElement("div");
-    card.className = "qr-card";
-
-    const qrBox = document.createElement("div");
-    new QRCode(qrBox, { text: targetUrl, width: 128, height: 128 });
-
-    const label = document.createElement("div");
-    label.className = "qr-label";
-    label.textContent = num;
-
-    card.appendChild(qrBox);
-    card.appendChild(label);
-    container.appendChild(card);
-  }
-  modal.style.display = "block";
-}
-</script>
-<!-- ▲ ここまで ▲ -->
 </html>
